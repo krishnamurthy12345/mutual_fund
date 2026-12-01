@@ -113,7 +113,7 @@ export default function ContactPage() {
               {/* Floating Badge on Image */}
               <div className="absolute bottom-5 left-6 right-6 p-4 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl">
                 <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-emerald-600 dark:text-emerald-400 block mb-1">
-                  Rajasekar Sekar
+                  ABC Mutual Fund Advisory
                 </span>
                 <p className="text-xs text-slate-800 dark:text-slate-200 font-semibold leading-snug">
                   Advising long-term mutual fund investors with structural asset allocation and compounding discipline.
@@ -352,7 +352,7 @@ export default function ContactPage() {
                           What's the decision in front of you?
                         </h3>
                         <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                          Read directly by Rajasekar Sekar & senior advisors. Never shared, never added to a spam list.
+                          Read directly by ABC Mutual Fund Advisory & senior advisors. Never shared, never added to a spam list.
                         </p>
                       </div>
 
