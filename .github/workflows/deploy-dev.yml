@@ -1,0 +1,104 @@
+name: CI/CD Pipeline - DEV Server (Windows IIS)
+
+on:
+  push:
+    branches: ["dev", "develop"]
+  pull_request:
+    branches: ["dev", "develop"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "dev-server-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  # 1. CI Job: Lint and Build Static Export on GitHub-hosted runner
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      BASE_PATH: ""
+      NEXT_PUBLIC_BASE_PATH: ""
+      NEXT_PUBLIC_GITHUB_REPO: ${{ github.repository }}
+      NEXT_PUBLIC_GITHUB_BRANCH: ${{ github.ref_name }}
+      NEXT_PUBLIC_ADMIN_USERNAME: ${{ vars.ADMIN_USERNAME }}
+      NEXT_PUBLIC_ADMIN_PASSWORD_HASH: ${{ secrets.ADMIN_PASSWORD_HASH }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Linter
+        run: npm run lint
+
+      - name: Build Next.js Static Export
+        run: npm run build
+
+      - name: Upload static export artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-site-out
+          path: ./out
+          retention-days: 3
+
+  # 2. CD Job: Deploy static ./out directory via Self-Hosted Runner on IIS server
+  deploy:
+    environment:
+      name: dev
+      url: ${{ vars.DEV_URL }}
+    runs-on: [self-hosted, windows]
+    needs: build
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Download static export artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dev-site-out
+          path: ./out
+
+      - name: Deploy static files to IIS directory
+        shell: powershell
+        env:
+          DEV_DEPLOY_PATH: ${{ vars.DEV_DEPLOY_PATH }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if ([string]::IsNullOrWhiteSpace($env:DEV_DEPLOY_PATH)) {
+            Write-Error "Missing required GitHub Variable: DEV_DEPLOY_PATH (e.g. C:\inetpub\wwwroot\mutual_fund_dev)"
+            exit 1
+          }
+
+          $target = $env:DEV_DEPLOY_PATH.Trim().TrimEnd('\', '/')
+          if ($target -match '^[A-Za-z]:$') {
+            Write-Error "DEV_DEPLOY_PATH cannot be a drive root ($target)."
+            exit 1
+          }
+
+          if (-not (Test-Path -LiteralPath $target)) {
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+          }
+
+          $source = (Resolve-Path ".\out").Path
+
+          # Mirror ./out to IIS folder while preserving any server-side web.config
+          & robocopy $source $target /MIR /XF web.config /R:3 /W:2 /NFL /NDL /NP
+          $rc = $LASTEXITCODE
+          if ($rc -ge 8) {
+            Write-Error "robocopy failed with exit code $rc"
+            exit $rc
+          }
+
+          Write-Host "Deployed static export to IIS path: $target (robocopy exit code: $rc)"
+          exit 0
